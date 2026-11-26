@@ -627,7 +627,9 @@ async function executeReceivePOTransaction(
 
     if (whInvSnap && whInvSnap.exists()) {
       const existingWhInv = whInvSnap.data() as InventoryRecord;
-      const nextQty = existingWhInv.quantityOnHand + receivedQuantity;
+      const baseQty = Number.isFinite(existingWhInv.quantityOnHand) ? existingWhInv.quantityOnHand : 0;
+      const baseReserved = Number.isFinite(existingWhInv.reservedQuantity) ? existingWhInv.reservedQuantity : 0;
+      const nextQty = baseQty + receivedQuantity;
       tx.update(whInvRef, {
         quantityOnHand: nextQty,
         purchasePrice: item.unitPrice,
@@ -637,7 +639,7 @@ async function executeReceivePOTransaction(
 
       if (whListingSnap && whListingSnap.exists()) {
         tx.update(whListingRef, {
-          warehouseAvailableQuantity: Math.max(0, nextQty - existingWhInv.reservedQuantity),
+          warehouseAvailableQuantity: Math.max(0, nextQty - baseReserved),
           updatedAt: serverTimestamp(),
         });
       }

@@ -126,11 +126,11 @@ service cloud.firestore {
         data.quantityOnHand is number && data.quantityOnHand >= 0 &&
         data.reservedQuantity is number && data.reservedQuantity >= 0 &&
         isValidShortString(data.unit, 1, 40) &&
-        (!('minimumStock' in data) || (data.minimumStock is number && data.minimumStock >= 0)) &&
-        (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
-        (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0)) &&
-        (!('lastOrderId' in data) || isValidId(data.lastOrderId)) &&
-        (!('lastPoId' in data) || isValidId(data.lastPoId)) &&
+        (!('minimumStock' in data) || data.minimumStock == null || (data.minimumStock is number && data.minimumStock >= 0)) &&
+        (!('purchasePrice' in data) || data.purchasePrice == null || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
+        (!('sellingPrice' in data) || data.sellingPrice == null || (data.sellingPrice is number && data.sellingPrice >= 0)) &&
+        (!('lastOrderId' in data) || data.lastOrderId == null || isValidId(data.lastOrderId)) &&
+        (!('lastPoId' in data) || data.lastPoId == null || isValidId(data.lastPoId)) &&
         data.updatedAt is timestamp;
     }
 
@@ -170,7 +170,7 @@ service cloud.firestore {
         data.reservedQuantity is number && data.reservedQuantity >= 0 &&
         data.warehouseAvailableQuantity is number && data.warehouseAvailableQuantity >= 0 &&
         data.isPublished is bool &&
-        (!('lastOrderId' in data) || isValidId(data.lastOrderId)) &&
+        (!('lastOrderId' in data) || data.lastOrderId == null || isValidId(data.lastOrderId)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -210,7 +210,7 @@ service cloud.firestore {
         data.availableQuantity is number && data.availableQuantity >= 0 &&
         data.reservedQuantity is number && data.reservedQuantity >= 0 &&
         data.isPublished is bool &&
-        (!('lastPoId' in data) || isValidId(data.lastPoId)) &&
+        (!('lastPoId' in data) || data.lastPoId == null || isValidId(data.lastPoId)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -355,7 +355,7 @@ service cloud.firestore {
         data.totalAmount is number && data.totalAmount == data.items[0].lineTotal &&
         data.receivedTotalAmount is number && data.receivedTotalAmount >= 0 &&
         isValidPurchaseOrderStatus(data.status) &&
-        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        (!('notes' in data) || data.notes == null || (data.notes is string && data.notes.size() <= 300)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp &&
         (data.dispatchedAt == null || data.dispatchedAt is timestamp) &&
@@ -919,10 +919,16 @@ service cloud.firestore {
         (
           incoming().reservedQuantity <= incoming().quantityOnHand ||
           (
-            incoming().reservedQuantity < existing().reservedQuantity &&
+            incoming().reservedQuantity <= existing().reservedQuantity &&
             (
-              incoming().quantityOnHand >= existing().quantityOnHand ||
-              (incoming().reservedQuantity - incoming().quantityOnHand) <= (existing().reservedQuantity - existing().quantityOnHand)
+              incoming().quantityOnHand > existing().quantityOnHand ||
+              (
+                incoming().reservedQuantity < existing().reservedQuantity &&
+                (
+                  incoming().quantityOnHand >= existing().quantityOnHand ||
+                  (incoming().reservedQuantity - incoming().quantityOnHand) <= (existing().reservedQuantity - existing().quantityOnHand)
+                )
+              )
             )
           )
         ) &&
@@ -1022,7 +1028,7 @@ service cloud.firestore {
         isValidListing(incoming(), listingId) &&
         (
           incoming().reservedQuantity <= incoming().listingQuantityLimit ||
-          (incoming().reservedQuantity < existing().reservedQuantity && incoming().listingQuantityLimit == existing().listingQuantityLimit)
+          (incoming().reservedQuantity <= existing().reservedQuantity && incoming().listingQuantityLimit == existing().listingQuantityLimit)
         ) &&
         incoming().listingId == existing().listingId &&
         incoming().wholesalerId == existing().wholesalerId &&
