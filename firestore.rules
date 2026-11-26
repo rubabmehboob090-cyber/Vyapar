@@ -1,0 +1,1434 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Connection check document
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // --- Primitive Helpers ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidShortString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidRole(role) {
+      return role == 'retailer' || role == 'wholesaler' || role == 'distributor';
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUser(data, uid) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'phone', 'role', 'businessId', 'isActive', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'fullName', 'email', 'phone', 'role', 'businessId', 'isActive', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.uid == uid &&
+        data.uid == request.auth.uid &&
+        isValidShortString(data.fullName, 1, 120) &&
+        isValidShortString(data.email, 3, 200) &&
+        isValidShortString(data.phone, 5, 30) &&
+        isValidRole(data.role) &&
+        isValidId(data.businessId) &&
+        data.isActive is bool &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidBusiness(data, businessId) {
+      return data.keys().hasAll([
+          'businessId', 'ownerId', 'businessName', 'businessType',
+          'city', 'address', 'phone', 'isVerified', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'businessId', 'ownerId', 'businessName', 'businessType',
+          'city', 'address', 'phone', 'isVerified', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.businessId) &&
+        data.businessId == businessId &&
+        isValidId(data.ownerId) &&
+        isValidShortString(data.businessName, 1, 140) &&
+        isValidRole(data.businessType) &&
+        isValidShortString(data.city, 1, 80) &&
+        isValidShortString(data.address, 1, 250) &&
+        isValidShortString(data.phone, 5, 30) &&
+        data.isVerified is bool &&
+        data.isActive is bool &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll([
+          'productId', 'name', 'nameLower', 'brand', 'brandLower',
+          'category', 'unit', 'unitLower', 'imageUrl', 'isActive', 'createdBy', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'productId', 'name', 'nameLower', 'brand', 'brandLower',
+          'category', 'unit', 'unitLower', 'imageUrl', 'isActive', 'createdBy', 'createdAt'
+        ]) &&
+        isValidId(data.productId) &&
+        data.productId == productId &&
+        isValidShortString(data.name, 1, 140) &&
+        isValidShortString(data.nameLower, 1, 140) &&
+        data.brand is string && data.brand.size() <= 100 &&
+        data.brandLower is string && data.brandLower.size() <= 100 &&
+        isValidShortString(data.category, 1, 80) &&
+        isValidShortString(data.unit, 1, 40) &&
+        isValidShortString(data.unitLower, 1, 40) &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        data.isActive is bool &&
+        isValidId(data.createdBy) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidInventory(data, inventoryId) {
+      return data.keys().hasAll([
+          'inventoryId', 'businessId', 'ownerId', 'businessType', 'productId',
+          'productName', 'brand', 'category', 'imageUrl', 'quantityOnHand',
+          'reservedQuantity', 'unit', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'inventoryId', 'businessId', 'ownerId', 'businessType', 'productId',
+          'productName', 'brand', 'category', 'imageUrl', 'quantityOnHand',
+          'reservedQuantity', 'unit', 'minimumStock', 'purchasePrice', 'sellingPrice',
+          'lastOrderId', 'lastPoId', 'updatedAt'
+        ]) &&
+        isValidId(data.inventoryId) &&
+        data.inventoryId == inventoryId &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isValidRole(data.businessType) &&
+        isValidId(data.productId) &&
+        isValidShortString(data.productName, 1, 140) &&
+        data.brand is string && data.brand.size() <= 100 &&
+        isValidShortString(data.category, 1, 80) &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        data.quantityOnHand is number && data.quantityOnHand >= 0 &&
+        data.reservedQuantity is number && data.reservedQuantity >= 0 &&
+        isValidShortString(data.unit, 1, 40) &&
+        (!('minimumStock' in data) || (data.minimumStock is number && data.minimumStock >= 0)) &&
+        (!('purchasePrice' in data) || (data.purchasePrice is number && data.purchasePrice >= 0)) &&
+        (!('sellingPrice' in data) || (data.sellingPrice is number && data.sellingPrice >= 0)) &&
+        (!('lastOrderId' in data) || isValidId(data.lastOrderId)) &&
+        (!('lastPoId' in data) || isValidId(data.lastPoId)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidListing(data, listingId) {
+      return data.keys().hasAll([
+          'listingId', 'wholesalerId', 'ownerId', 'wholesalerName', 'wholesalerCity',
+          'wholesalerAddress', 'wholesalerPhone', 'productId', 'productName', 'brand',
+          'category', 'imageUrl', 'unit', 'warehouseInventoryId', 'wholesalePrice',
+          'minimumOrderQuantity', 'listingQuantityLimit', 'reservedQuantity',
+          'warehouseAvailableQuantity', 'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'listingId', 'wholesalerId', 'ownerId', 'wholesalerName', 'wholesalerCity',
+          'wholesalerAddress', 'wholesalerPhone', 'productId', 'productName', 'brand',
+          'category', 'imageUrl', 'unit', 'warehouseInventoryId', 'wholesalePrice',
+          'minimumOrderQuantity', 'listingQuantityLimit', 'reservedQuantity',
+          'warehouseAvailableQuantity', 'isPublished', 'lastOrderId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.listingId) &&
+        data.listingId == listingId &&
+        isValidId(data.wholesalerId) &&
+        isValidId(data.ownerId) &&
+        isValidShortString(data.wholesalerName, 1, 140) &&
+        isValidShortString(data.wholesalerCity, 1, 80) &&
+        isValidShortString(data.wholesalerAddress, 1, 250) &&
+        isValidShortString(data.wholesalerPhone, 5, 30) &&
+        isValidId(data.productId) &&
+        isValidShortString(data.productName, 1, 140) &&
+        data.brand is string && data.brand.size() <= 100 &&
+        isValidShortString(data.category, 1, 80) &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        isValidShortString(data.unit, 1, 40) &&
+        isValidId(data.warehouseInventoryId) &&
+        data.wholesalePrice is number && data.wholesalePrice > 0 &&
+        data.minimumOrderQuantity is number && data.minimumOrderQuantity >= 1 &&
+        data.listingQuantityLimit is number && data.listingQuantityLimit >= 0 &&
+        data.reservedQuantity is number && data.reservedQuantity >= 0 &&
+        data.warehouseAvailableQuantity is number && data.warehouseAvailableQuantity >= 0 &&
+        data.isPublished is bool &&
+        (!('lastOrderId' in data) || isValidId(data.lastOrderId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidDistributorListing(data, listingId) {
+      return data.keys().hasAll([
+          'listingId', 'distributorId', 'ownerId', 'distributorName', 'distributorCity',
+          'distributorAddress', 'distributorPhone', 'productId', 'productName', 'brand',
+          'category', 'imageUrl', 'unit', 'distributorInventoryId', 'distributorPrice',
+          'minimumOrderQuantity', 'availableQuantity', 'reservedQuantity',
+          'isPublished', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'listingId', 'distributorId', 'ownerId', 'distributorName', 'distributorCity',
+          'distributorAddress', 'distributorPhone', 'productId', 'productName', 'brand',
+          'category', 'imageUrl', 'unit', 'distributorInventoryId', 'distributorPrice',
+          'minimumOrderQuantity', 'availableQuantity', 'reservedQuantity',
+          'isPublished', 'lastPoId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.listingId) &&
+        data.listingId == listingId &&
+        isValidId(data.distributorId) &&
+        isValidId(data.ownerId) &&
+        isValidShortString(data.distributorName, 1, 140) &&
+        isValidShortString(data.distributorCity, 1, 80) &&
+        isValidShortString(data.distributorAddress, 1, 250) &&
+        isValidShortString(data.distributorPhone, 5, 30) &&
+        isValidId(data.productId) &&
+        isValidShortString(data.productName, 1, 140) &&
+        data.brand is string && data.brand.size() <= 100 &&
+        isValidShortString(data.category, 1, 80) &&
+        data.imageUrl is string && data.imageUrl.size() <= 500 &&
+        isValidShortString(data.unit, 1, 40) &&
+        isValidId(data.distributorInventoryId) &&
+        data.distributorPrice is number && data.distributorPrice > 0 &&
+        data.minimumOrderQuantity is number && data.minimumOrderQuantity >= 1 &&
+        data.availableQuantity is number && data.availableQuantity >= 0 &&
+        data.reservedQuantity is number && data.reservedQuantity >= 0 &&
+        data.isPublished is bool &&
+        (!('lastPoId' in data) || isValidId(data.lastPoId)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'productId', 'productName', 'brand', 'category', 'imageUrl',
+          'unit', 'quantity', 'unitPrice', 'lineTotal', 'listingId', 'warehouseInventoryId'
+        ]) &&
+        item.keys().hasOnly([
+          'productId', 'productName', 'brand', 'category', 'imageUrl',
+          'unit', 'quantity', 'requestedQuantity', 'unitPrice', 'lineTotal', 'listingId', 'warehouseInventoryId'
+        ]) &&
+        isValidId(item.productId) &&
+        isValidShortString(item.productName, 1, 140) &&
+        item.brand is string && item.brand.size() <= 100 &&
+        isValidShortString(item.category, 1, 80) &&
+        item.imageUrl is string && item.imageUrl.size() <= 500 &&
+        isValidShortString(item.unit, 1, 40) &&
+        item.quantity is number && item.quantity > 0 &&
+        (!('requestedQuantity' in item) || item.requestedQuantity == null || (item.requestedQuantity is number && item.requestedQuantity > 0)) &&
+        item.unitPrice is number && item.unitPrice > 0 &&
+        item.lineTotal is number && item.lineTotal == item.quantity * item.unitPrice &&
+        isValidId(item.listingId) &&
+        isValidId(item.warehouseInventoryId);
+    }
+
+    function isValidOrderStatus(status) {
+      return status == 'Pending' ||
+        status == 'Accepted' ||
+        status == 'Partially Accepted' ||
+        status == 'Rejected' ||
+        status == 'Ready for Collection' ||
+        status == 'Collected' ||
+        status == 'Cancelled' ||
+        status == 'Expired';
+    }
+
+    function isValidOrder(data, orderId) {
+      return data.keys().hasAll([
+          'orderId', 'retailerId', 'retailerOwnerId', 'retailerName', 'retailerCity', 'retailerPhone',
+          'wholesalerId', 'wholesalerOwnerId', 'wholesalerName', 'wholesalerCity', 'wholesalerAddress', 'wholesalerPhone',
+          'items', 'totalAmount', 'fulfillmentMethod', 'status', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'orderId', 'retailerId', 'retailerOwnerId', 'retailerName', 'retailerCity', 'retailerPhone',
+          'wholesalerId', 'wholesalerOwnerId', 'wholesalerName', 'wholesalerCity', 'wholesalerAddress', 'wholesalerPhone',
+          'items', 'totalAmount', 'fulfillmentMethod', 'status',
+          'expiresAt', 'unitCostAtSale', 'costTotal', 'grossProfit', 'note',
+          'createdAt', 'updatedAt', 'collectedAt'
+        ]) &&
+        isValidId(data.orderId) &&
+        data.orderId == orderId &&
+        isValidId(data.retailerId) &&
+        isValidId(data.retailerOwnerId) &&
+        isValidShortString(data.retailerName, 1, 140) &&
+        isValidShortString(data.retailerCity, 1, 80) &&
+        isValidShortString(data.retailerPhone, 5, 30) &&
+        isValidId(data.wholesalerId) &&
+        isValidId(data.wholesalerOwnerId) &&
+        isValidShortString(data.wholesalerName, 1, 140) &&
+        isValidShortString(data.wholesalerCity, 1, 80) &&
+        isValidShortString(data.wholesalerAddress, 1, 250) &&
+        isValidShortString(data.wholesalerPhone, 5, 30) &&
+        data.items is list && data.items.size() == 1 &&
+        isValidOrderItem(data.items[0]) &&
+        data.totalAmount is number && data.totalAmount == data.items[0].lineTotal &&
+        data.fulfillmentMethod == 'self_pickup' &&
+        isValidOrderStatus(data.status) &&
+        (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+        (!('unitCostAtSale' in data) || (data.unitCostAtSale is number && data.unitCostAtSale >= 0)) &&
+        (!('costTotal' in data) || (data.costTotal is number && data.costTotal >= 0)) &&
+        (!('grossProfit' in data) || data.grossProfit is number) &&
+        (!('note' in data) || data.note == null || (data.note is string && data.note.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (!('collectedAt' in data) || data.collectedAt == null || data.collectedAt is timestamp);
+    }
+
+    function isValidPurchaseOrderItem(item) {
+      return item is map &&
+        item.keys().hasAll([
+          'productId', 'productName', 'brand', 'category', 'imageUrl',
+          'unit', 'quantity', 'receivedQuantity', 'unitPrice', 'lineTotal',
+          'listingId', 'distributorInventoryId'
+        ]) &&
+        item.keys().hasOnly([
+          'productId', 'productName', 'brand', 'category', 'imageUrl',
+          'unit', 'quantity', 'receivedQuantity', 'unitPrice', 'lineTotal',
+          'listingId', 'distributorInventoryId'
+        ]) &&
+        isValidId(item.productId) &&
+        isValidShortString(item.productName, 1, 140) &&
+        item.brand is string && item.brand.size() <= 100 &&
+        isValidShortString(item.category, 1, 80) &&
+        item.imageUrl is string && item.imageUrl.size() <= 500 &&
+        isValidShortString(item.unit, 1, 40) &&
+        item.quantity is number && item.quantity > 0 &&
+        item.receivedQuantity is number && item.receivedQuantity >= 0 && item.receivedQuantity <= item.quantity &&
+        item.unitPrice is number && item.unitPrice > 0 &&
+        item.lineTotal is number && item.lineTotal == item.quantity * item.unitPrice &&
+        isValidId(item.listingId) &&
+        isValidId(item.distributorInventoryId);
+    }
+
+    function isValidPurchaseOrderStatus(status) {
+      return status == 'Pending' ||
+        status == 'Accepted' ||
+        status == 'Rejected' ||
+        status == 'Dispatched' ||
+        status == 'Received' ||
+        status == 'Cancelled';
+    }
+
+    function isValidPurchaseOrder(data, poId) {
+      return data.keys().hasAll([
+          'purchaseOrderId', 'wholesalerId', 'wholesalerOwnerId', 'wholesalerName', 'wholesalerCity', 'wholesalerPhone',
+          'distributorId', 'distributorOwnerId', 'distributorName', 'distributorCity', 'distributorAddress', 'distributorPhone',
+          'items', 'totalAmount', 'receivedTotalAmount', 'status', 'createdAt', 'updatedAt', 'dispatchedAt', 'receivedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'purchaseOrderId', 'wholesalerId', 'wholesalerOwnerId', 'wholesalerName', 'wholesalerCity', 'wholesalerPhone',
+          'distributorId', 'distributorOwnerId', 'distributorName', 'distributorCity', 'distributorAddress', 'distributorPhone',
+          'items', 'totalAmount', 'receivedTotalAmount', 'status', 'notes', 'createdAt', 'updatedAt', 'dispatchedAt', 'receivedAt'
+        ]) &&
+        isValidId(data.purchaseOrderId) &&
+        data.purchaseOrderId == poId &&
+        isValidId(data.wholesalerId) &&
+        isValidId(data.wholesalerOwnerId) &&
+        isValidShortString(data.wholesalerName, 1, 140) &&
+        isValidShortString(data.wholesalerCity, 1, 80) &&
+        isValidShortString(data.wholesalerPhone, 5, 30) &&
+        isValidId(data.distributorId) &&
+        isValidId(data.distributorOwnerId) &&
+        isValidShortString(data.distributorName, 1, 140) &&
+        isValidShortString(data.distributorCity, 1, 80) &&
+        isValidShortString(data.distributorAddress, 1, 250) &&
+        isValidShortString(data.distributorPhone, 5, 30) &&
+        data.items is list && data.items.size() == 1 &&
+        isValidPurchaseOrderItem(data.items[0]) &&
+        data.totalAmount is number && data.totalAmount == data.items[0].lineTotal &&
+        data.receivedTotalAmount is number && data.receivedTotalAmount >= 0 &&
+        isValidPurchaseOrderStatus(data.status) &&
+        (!('notes' in data) || (data.notes is string && data.notes.size() <= 300)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp &&
+        (data.dispatchedAt == null || data.dispatchedAt is timestamp) &&
+        (data.receivedAt == null || data.receivedAt is timestamp);
+    }
+
+    function isValidStockMovement(data, movementId) {
+      return data.keys().hasAll([
+          'movementId', 'businessId', 'ownerId', 'productId', 'productName',
+          'unit', 'movementType', 'quantityChange', 'referenceId', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'movementId', 'businessId', 'ownerId', 'productId', 'productName',
+          'unit', 'movementType', 'quantityChange', 'referenceId', 'createdAt'
+        ]) &&
+        isValidId(data.movementId) &&
+        data.movementId == movementId &&
+        isValidId(data.businessId) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.productId) &&
+        isValidShortString(data.productName, 1, 140) &&
+        isValidShortString(data.unit, 1, 40) &&
+        (
+          data.movementType == 'initial_stock' ||
+          data.movementType == 'manual_adjustment' ||
+          data.movementType == 'retail_sale' ||
+          data.movementType == 'wholesale_dispatch' ||
+          data.movementType == 'retail_restock' ||
+          data.movementType == 'wholesale_purchase' ||
+          data.movementType == 'distributor_dispatch'
+        ) &&
+        data.quantityChange is number &&
+        isValidShortString(data.referenceId, 1, 128) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidNotification(data, notificationId) {
+      return data.keys().hasAll([
+          'notificationId', 'userId', 'title', 'message', 'type', 'referenceId', 'isRead', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'notificationId', 'userId', 'title', 'message', 'type', 'referenceId', 'isRead', 'createdAt'
+        ]) &&
+        isValidId(data.notificationId) &&
+        data.notificationId == notificationId &&
+        isValidId(data.userId) &&
+        isValidShortString(data.title, 1, 140) &&
+        isValidShortString(data.message, 1, 400) &&
+        (
+          data.type == 'order_placed' ||
+          data.type == 'order_accepted' ||
+          data.type == 'order_partial' ||
+          data.type == 'order_rejected' ||
+          data.type == 'order_ready' ||
+          data.type == 'order_collected' ||
+          data.type == 'order_cancelled' ||
+          data.type == 'order_expired' ||
+          data.type == 'po_placed' ||
+          data.type == 'po_accepted' ||
+          data.type == 'po_rejected' ||
+          data.type == 'po_dispatched' ||
+          data.type == 'po_received' ||
+          data.type == 'low_stock'
+        ) &&
+        isValidShortString(data.referenceId, 1, 128) &&
+        data.isRead is bool &&
+        data.createdAt is timestamp;
+    }
+
+    // --- Relational Helpers (minimize get()/getAfter() evaluations per rule) ---
+    function canCreateOwnInventory() {
+      let biz = getAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)).data;
+      return biz.ownerId == request.auth.uid &&
+        biz.businessType == incoming().businessType &&
+        existsAfter(/databases/$(database)/documents/products/$(incoming().productId));
+    }
+
+    function canCreateRetailerRestockInventory() {
+      let ord = get(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      return ord.wholesalerOwnerId == request.auth.uid &&
+        ord.status == 'Ready for Collection' &&
+        ordAfter.status == 'Collected' &&
+        ord.retailerId == incoming().businessId &&
+        ord.retailerOwnerId == incoming().ownerId &&
+        ord.items[0].productId == incoming().productId &&
+        incoming().quantityOnHand == ord.items[0].quantity;
+    }
+
+    function canCreateWholesalerRestockFromPO() {
+      let po = get(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      return po.wholesalerOwnerId == request.auth.uid &&
+        po.status == 'Dispatched' &&
+        poAfter.status == 'Received' &&
+        po.wholesalerId == incoming().businessId &&
+        po.wholesalerOwnerId == incoming().ownerId &&
+        po.items[0].productId == incoming().productId &&
+        poAfter.items[0].receivedQuantity > 0 &&
+        incoming().quantityOnHand == poAfter.items[0].receivedQuantity;
+    }
+
+    function canWholesalerSyncInventoryWithOrder() {
+      let ord = get(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      return ord.wholesalerOwnerId == request.auth.uid &&
+        (
+          (
+            ord.status == 'Pending' &&
+            (ordAfter.status == 'Accepted' || ordAfter.status == 'Partially Accepted') &&
+            incoming().quantityOnHand == existing().quantityOnHand &&
+            incoming().reservedQuantity == existing().reservedQuantity + ordAfter.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastOrderId', 'updatedAt'])
+          ) ||
+          (
+            (ord.status == 'Accepted' || ord.status == 'Partially Accepted') &&
+            (ordAfter.status == 'Cancelled' || ordAfter.status == 'Expired') &&
+            incoming().quantityOnHand == existing().quantityOnHand &&
+            incoming().reservedQuantity == existing().reservedQuantity - ord.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastOrderId', 'updatedAt'])
+          ) ||
+          (
+            ord.status == 'Ready for Collection' &&
+            ordAfter.status == 'Collected' &&
+            incoming().quantityOnHand == existing().quantityOnHand - ord.items[0].quantity &&
+            incoming().reservedQuantity == existing().reservedQuantity - ord.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantityOnHand', 'reservedQuantity', 'lastOrderId', 'updatedAt'])
+          )
+        );
+    }
+
+    function canRetailerReleaseWarehouseReservation(inventoryId) {
+      let ord = get(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      return ord.retailerOwnerId == request.auth.uid &&
+        ord.wholesalerId == existing().businessId &&
+        ord.items[0].warehouseInventoryId == inventoryId &&
+        (ord.status == 'Accepted' || ord.status == 'Partially Accepted') &&
+        (ordAfter.status == 'Cancelled' || ordAfter.status == 'Expired') &&
+        incoming().quantityOnHand == existing().quantityOnHand &&
+        incoming().reservedQuantity == existing().reservedQuantity - ord.items[0].quantity &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastOrderId', 'updatedAt']);
+    }
+
+    function canWholesalerIncrementRetailerStock() {
+      let ord = get(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      return ord.wholesalerOwnerId == request.auth.uid &&
+        ord.retailerId == existing().businessId &&
+        ord.items[0].productId == existing().productId &&
+        ord.status == 'Ready for Collection' &&
+        ordAfter.status == 'Collected' &&
+        incoming().quantityOnHand == existing().quantityOnHand + ord.items[0].quantity &&
+        incoming().reservedQuantity == existing().reservedQuantity &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['quantityOnHand', 'lastOrderId', 'updatedAt']);
+    }
+
+    function canDistributorSyncInventoryWithPO() {
+      let po = get(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      return po.distributorOwnerId == request.auth.uid &&
+        (
+          (
+            po.status == 'Pending' &&
+            poAfter.status == 'Accepted' &&
+            incoming().quantityOnHand == existing().quantityOnHand &&
+            incoming().reservedQuantity == existing().reservedQuantity + po.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastPoId', 'updatedAt'])
+          ) ||
+          (
+            po.status == 'Accepted' &&
+            poAfter.status == 'Cancelled' &&
+            incoming().quantityOnHand == existing().quantityOnHand &&
+            incoming().reservedQuantity == existing().reservedQuantity - po.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastPoId', 'updatedAt'])
+          ) ||
+          (
+            po.status == 'Accepted' &&
+            poAfter.status == 'Dispatched' &&
+            incoming().quantityOnHand == existing().quantityOnHand - po.items[0].quantity &&
+            incoming().reservedQuantity == existing().reservedQuantity - po.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantityOnHand', 'reservedQuantity', 'lastPoId', 'updatedAt'])
+          )
+        );
+    }
+
+    function canWholesalerReleaseDistributorReservation(inventoryId) {
+      let po = get(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      return po.wholesalerOwnerId == request.auth.uid &&
+        po.distributorId == existing().businessId &&
+        po.items[0].distributorInventoryId == inventoryId &&
+        po.status == 'Accepted' &&
+        poAfter.status == 'Cancelled' &&
+        incoming().quantityOnHand == existing().quantityOnHand &&
+        incoming().reservedQuantity == existing().reservedQuantity - po.items[0].quantity &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastPoId', 'updatedAt']);
+    }
+
+    function canWholesalerReceivePOIntoInventory() {
+      let po = get(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      return po.wholesalerOwnerId == request.auth.uid &&
+        po.wholesalerId == existing().businessId &&
+        po.items[0].productId == existing().productId &&
+        po.status == 'Dispatched' &&
+        poAfter.status == 'Received' &&
+        poAfter.items[0].receivedQuantity > 0 &&
+        incoming().quantityOnHand == existing().quantityOnHand + poAfter.items[0].receivedQuantity &&
+        incoming().reservedQuantity == existing().reservedQuantity &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['quantityOnHand', 'purchasePrice', 'lastPoId', 'updatedAt']);
+    }
+
+    function canCreateOwnListing() {
+      let biz = getAfter(/databases/$(database)/documents/businesses/$(incoming().wholesalerId)).data;
+      let inv = getAfter(/databases/$(database)/documents/inventory/$(incoming().warehouseInventoryId)).data;
+      return biz.ownerId == request.auth.uid &&
+        biz.businessType == 'wholesaler' &&
+        inv.ownerId == request.auth.uid;
+    }
+
+    function canCreateOwnDistributorListing() {
+      let biz = getAfter(/databases/$(database)/documents/businesses/$(incoming().distributorId)).data;
+      let inv = getAfter(/databases/$(database)/documents/inventory/$(incoming().distributorInventoryId)).data;
+      return biz.ownerId == request.auth.uid &&
+        biz.businessType == 'distributor' &&
+        inv.ownerId == request.auth.uid;
+    }
+
+    function canSyncListingWithOrder(listingId) {
+      let ord = get(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().lastOrderId)).data;
+      return ord.items[0].listingId == listingId &&
+        (
+          (
+            existing().ownerId == request.auth.uid &&
+            ord.status == 'Pending' &&
+            (ordAfter.status == 'Accepted' || ordAfter.status == 'Partially Accepted') &&
+            incoming().reservedQuantity == existing().reservedQuantity + ordAfter.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'warehouseAvailableQuantity', 'lastOrderId', 'updatedAt'])
+          ) ||
+          (
+            (existing().ownerId == request.auth.uid || ord.retailerOwnerId == request.auth.uid) &&
+            (ord.status == 'Accepted' || ord.status == 'Partially Accepted') &&
+            (ordAfter.status == 'Cancelled' || ordAfter.status == 'Expired') &&
+            incoming().reservedQuantity == existing().reservedQuantity - ord.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'warehouseAvailableQuantity', 'lastOrderId', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            ord.status == 'Ready for Collection' &&
+            ordAfter.status == 'Collected' &&
+            incoming().reservedQuantity == existing().reservedQuantity - ord.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'warehouseAvailableQuantity', 'lastOrderId', 'updatedAt'])
+          )
+        );
+    }
+
+    function canSyncDistributorListingWithPO(listingId) {
+      let po = get(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().lastPoId)).data;
+      return po.items[0].listingId == listingId &&
+        (
+          (
+            existing().ownerId == request.auth.uid &&
+            po.status == 'Pending' &&
+            poAfter.status == 'Accepted' &&
+            incoming().reservedQuantity == existing().reservedQuantity + po.items[0].quantity &&
+            incoming().availableQuantity == existing().availableQuantity - po.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'availableQuantity', 'lastPoId', 'updatedAt'])
+          ) ||
+          (
+            (existing().ownerId == request.auth.uid || po.wholesalerOwnerId == request.auth.uid) &&
+            po.status == 'Accepted' &&
+            poAfter.status == 'Cancelled' &&
+            incoming().reservedQuantity == existing().reservedQuantity - po.items[0].quantity &&
+            incoming().availableQuantity == existing().availableQuantity + po.items[0].quantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'availableQuantity', 'lastPoId', 'updatedAt'])
+          ) ||
+          (
+            existing().ownerId == request.auth.uid &&
+            po.status == 'Accepted' &&
+            poAfter.status == 'Dispatched' &&
+            incoming().reservedQuantity == existing().reservedQuantity - po.items[0].quantity &&
+            incoming().availableQuantity == existing().availableQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastPoId', 'updatedAt'])
+          )
+        );
+    }
+
+    function isAuthorizedOrderCreation() {
+      let retBiz = get(/databases/$(database)/documents/businesses/$(incoming().retailerId)).data;
+      let whBiz = get(/databases/$(database)/documents/businesses/$(incoming().wholesalerId)).data;
+      let listing = get(/databases/$(database)/documents/wholesalerListings/$(incoming().items[0].listingId)).data;
+      let item = incoming().items[0];
+      return retBiz.ownerId == request.auth.uid &&
+        retBiz.businessType == 'retailer' &&
+        whBiz.isActive == true &&
+        whBiz.isVerified == true &&
+        whBiz.ownerId == incoming().wholesalerOwnerId &&
+        listing.isPublished == true &&
+        listing.wholesalerId == incoming().wholesalerId &&
+        listing.productId == item.productId &&
+        listing.warehouseInventoryId == item.warehouseInventoryId &&
+        listing.unit == item.unit &&
+        listing.wholesalePrice == item.unitPrice &&
+        item.quantity >= listing.minimumOrderQuantity &&
+        item.quantity <= (listing.listingQuantityLimit - listing.reservedQuantity) &&
+        item.quantity <= listing.warehouseAvailableQuantity;
+    }
+
+    function isAuthorizedPOCreation() {
+      let whBiz = get(/databases/$(database)/documents/businesses/$(incoming().wholesalerId)).data;
+      let distBiz = get(/databases/$(database)/documents/businesses/$(incoming().distributorId)).data;
+      let listing = get(/databases/$(database)/documents/distributorListings/$(incoming().items[0].listingId)).data;
+      let item = incoming().items[0];
+      return whBiz.ownerId == request.auth.uid &&
+        whBiz.businessType == 'wholesaler' &&
+        distBiz.isActive == true &&
+        distBiz.isVerified == true &&
+        distBiz.ownerId == incoming().distributorOwnerId &&
+        listing.isPublished == true &&
+        listing.distributorId == incoming().distributorId &&
+        listing.productId == item.productId &&
+        listing.distributorInventoryId == item.distributorInventoryId &&
+        listing.unit == item.unit &&
+        listing.distributorPrice == item.unitPrice &&
+        item.quantity >= listing.minimumOrderQuantity &&
+        item.quantity <= listing.availableQuantity;
+    }
+
+    function canAcceptOrderWithReservation(acceptedQty) {
+      let whInvBefore = get(/databases/$(database)/documents/inventory/$(existing().items[0].warehouseInventoryId)).data;
+      let whInvAfter = getAfter(/databases/$(database)/documents/inventory/$(existing().items[0].warehouseInventoryId)).data;
+      let listBefore = get(/databases/$(database)/documents/wholesalerListings/$(existing().items[0].listingId)).data;
+      let listAfter = getAfter(/databases/$(database)/documents/wholesalerListings/$(existing().items[0].listingId)).data;
+      return whInvAfter.reservedQuantity == whInvBefore.reservedQuantity + acceptedQty &&
+        listAfter.reservedQuantity == listBefore.reservedQuantity + acceptedQty;
+    }
+
+    function canReleaseOrderReservation() {
+      let whInvBefore = get(/databases/$(database)/documents/inventory/$(existing().items[0].warehouseInventoryId)).data;
+      let whInvAfter = getAfter(/databases/$(database)/documents/inventory/$(existing().items[0].warehouseInventoryId)).data;
+      let listBefore = get(/databases/$(database)/documents/wholesalerListings/$(existing().items[0].listingId)).data;
+      let listAfter = getAfter(/databases/$(database)/documents/wholesalerListings/$(existing().items[0].listingId)).data;
+      let qty = existing().items[0].quantity;
+      return whInvAfter.reservedQuantity == whInvBefore.reservedQuantity - qty &&
+        listAfter.reservedQuantity == listBefore.reservedQuantity - qty;
+    }
+
+    function canCollectOrderWithStockSync() {
+      let whInvBefore = get(/databases/$(database)/documents/inventory/$(existing().items[0].warehouseInventoryId)).data;
+      let whInvAfter = getAfter(/databases/$(database)/documents/inventory/$(existing().items[0].warehouseInventoryId)).data;
+      let listBefore = get(/databases/$(database)/documents/wholesalerListings/$(existing().items[0].listingId)).data;
+      let listAfter = getAfter(/databases/$(database)/documents/wholesalerListings/$(existing().items[0].listingId)).data;
+      let qty = existing().items[0].quantity;
+      return whInvAfter.quantityOnHand == whInvBefore.quantityOnHand - qty &&
+        whInvAfter.reservedQuantity == whInvBefore.reservedQuantity - qty &&
+        listAfter.reservedQuantity == listBefore.reservedQuantity - qty &&
+        (
+          !('unitCostAtSale' in incoming()) ||
+          (('purchasePrice' in whInvBefore) && whInvBefore.purchasePrice is number && incoming().unitCostAtSale == whInvBefore.purchasePrice) ||
+          ((!('purchasePrice' in whInvBefore) || !(whInvBefore.purchasePrice is number)) && incoming().unitCostAtSale == 0)
+        ) &&
+        existsAfter(/databases/$(database)/documents/inventory/$(existing().retailerId + '__' + existing().items[0].productId));
+    }
+
+    function canAcceptPOWithReservation() {
+      let distInvBefore = get(/databases/$(database)/documents/inventory/$(existing().items[0].distributorInventoryId)).data;
+      let distInvAfter = getAfter(/databases/$(database)/documents/inventory/$(existing().items[0].distributorInventoryId)).data;
+      let listBefore = get(/databases/$(database)/documents/distributorListings/$(existing().items[0].listingId)).data;
+      let listAfter = getAfter(/databases/$(database)/documents/distributorListings/$(existing().items[0].listingId)).data;
+      let qty = existing().items[0].quantity;
+      return distInvAfter.reservedQuantity == distInvBefore.reservedQuantity + qty &&
+        listAfter.reservedQuantity == listBefore.reservedQuantity + qty &&
+        listAfter.availableQuantity == listBefore.availableQuantity - qty;
+    }
+
+    function canCancelAcceptedPOWithRelease() {
+      let distInvBefore = get(/databases/$(database)/documents/inventory/$(existing().items[0].distributorInventoryId)).data;
+      let distInvAfter = getAfter(/databases/$(database)/documents/inventory/$(existing().items[0].distributorInventoryId)).data;
+      let listBefore = get(/databases/$(database)/documents/distributorListings/$(existing().items[0].listingId)).data;
+      let listAfter = getAfter(/databases/$(database)/documents/distributorListings/$(existing().items[0].listingId)).data;
+      let qty = existing().items[0].quantity;
+      return distInvAfter.reservedQuantity == distInvBefore.reservedQuantity - qty &&
+        listAfter.reservedQuantity == listBefore.reservedQuantity - qty &&
+        listAfter.availableQuantity == listBefore.availableQuantity + qty;
+    }
+
+    function canDispatchPOWithDeduction() {
+      let distInvBefore = get(/databases/$(database)/documents/inventory/$(existing().items[0].distributorInventoryId)).data;
+      let distInvAfter = getAfter(/databases/$(database)/documents/inventory/$(existing().items[0].distributorInventoryId)).data;
+      let listBefore = get(/databases/$(database)/documents/distributorListings/$(existing().items[0].listingId)).data;
+      let listAfter = getAfter(/databases/$(database)/documents/distributorListings/$(existing().items[0].listingId)).data;
+      let qty = existing().items[0].quantity;
+      return distInvAfter.quantityOnHand == distInvBefore.quantityOnHand - qty &&
+        distInvAfter.reservedQuantity == distInvBefore.reservedQuantity - qty &&
+        listAfter.reservedQuantity == listBefore.reservedQuantity - qty;
+    }
+
+    function canLogRetailRestockMovement() {
+      let ord = get(/databases/$(database)/documents/orders/$(incoming().referenceId)).data;
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().referenceId)).data;
+      return ord.wholesalerOwnerId == request.auth.uid &&
+        ord.status == 'Ready for Collection' &&
+        ordAfter.status == 'Collected' &&
+        incoming().businessId == ord.retailerId &&
+        incoming().ownerId == ord.retailerOwnerId &&
+        incoming().quantityChange == ord.items[0].quantity;
+    }
+
+    function canLogWholesalerPurchaseMovement() {
+      let po = get(/databases/$(database)/documents/purchaseOrders/$(incoming().referenceId)).data;
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().referenceId)).data;
+      return po.wholesalerOwnerId == request.auth.uid &&
+        po.status == 'Dispatched' &&
+        poAfter.status == 'Received' &&
+        incoming().businessId == po.wholesalerId &&
+        incoming().ownerId == po.wholesalerOwnerId &&
+        incoming().quantityChange == poAfter.items[0].receivedQuantity;
+    }
+
+    function canCreateOrderNotification() {
+      let ordAfter = getAfter(/databases/$(database)/documents/orders/$(incoming().referenceId)).data;
+      return (ordAfter.retailerOwnerId == request.auth.uid && incoming().userId == ordAfter.wholesalerOwnerId) ||
+        (ordAfter.wholesalerOwnerId == request.auth.uid && incoming().userId == ordAfter.retailerOwnerId);
+    }
+
+    function canCreatePONotification() {
+      let poAfter = getAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().referenceId)).data;
+      return (poAfter.wholesalerOwnerId == request.auth.uid && incoming().userId == poAfter.distributorOwnerId) ||
+        (poAfter.distributorOwnerId == request.auth.uid && incoming().userId == poAfter.wholesalerOwnerId);
+    }
+
+    function canSwitchUserWorkspace() {
+      let targetBiz = getAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)).data;
+      return targetBiz.ownerId == request.auth.uid &&
+        targetBiz.businessType == incoming().role &&
+        targetBiz.isActive == true;
+    }
+
+    // --- Collection Rules ---
+
+    // 1. users (PII strictly isolated to owner)
+    match /users/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && request.auth.uid == uid;
+      allow list: if false;
+      allow create: if isSignedIn() && isValidId(uid) &&
+        isValidUser(incoming(), uid) &&
+        incoming().createdAt == request.time &&
+        incoming().isActive == true;
+      allow update: if isSignedIn() && isValidId(uid) &&
+        request.auth.uid == uid &&
+        isValidUser(incoming(), uid) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().isActive == existing().isActive && (
+          (
+            incoming().role == existing().role &&
+            incoming().businessId == existing().businessId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email'])
+          ) ||
+          (
+            incoming().fullName == existing().fullName &&
+            incoming().phone == existing().phone &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['role', 'businessId']) &&
+            existsAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)) &&
+            canSwitchUserWorkspace()
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 2. businesses
+    match /businesses/{businessId} {
+      allow get: if isSignedIn() && isValidId(businessId) &&
+        (
+          existing().ownerId == request.auth.uid ||
+          existing().businessType == 'wholesaler' ||
+          existing().businessType == 'distributor'
+        );
+      allow list: if isSignedIn() &&
+        (
+          existing().ownerId == request.auth.uid ||
+          existing().businessType == 'wholesaler' ||
+          existing().businessType == 'distributor'
+        );
+      allow create: if isSignedIn() && isValidId(businessId) &&
+        isValidBusiness(incoming(), businessId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().isVerified == true &&
+        incoming().isActive == true &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isSignedIn() && isValidId(businessId) &&
+        existing().ownerId == request.auth.uid &&
+        isValidBusiness(incoming(), businessId) &&
+        incoming().businessId == existing().businessId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessType == existing().businessType &&
+        incoming().isVerified == existing().isVerified &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['businessName', 'city', 'address', 'phone', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 3. products (shared catalog)
+    match /products/{productId} {
+      allow get: if isSignedIn() && isValidId(productId);
+      allow list: if isSignedIn() && existing().isActive == true;
+      allow create: if isSignedIn() && isValidId(productId) &&
+        isValidProduct(incoming(), productId) &&
+        incoming().createdBy == request.auth.uid &&
+        incoming().isActive == true &&
+        incoming().createdAt == request.time;
+      allow update: if isSignedIn() && isValidId(productId) &&
+        existing().createdBy == request.auth.uid &&
+        isValidProduct(incoming(), productId) &&
+        incoming().productId == existing().productId &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['name', 'nameLower', 'brand', 'brandLower', 'category', 'unit', 'unitLower', 'imageUrl']);
+      allow delete: if false;
+    }
+
+    // 4. inventory (strictly private per business owner; atomic sync via get/getAfter)
+    match /inventory/{inventoryId} {
+      allow get: if isSignedIn() && isValidId(inventoryId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(inventoryId) &&
+        isValidInventory(incoming(), inventoryId) &&
+        incoming().keys().hasAll(['minimumStock', 'purchasePrice', 'sellingPrice']) &&
+        incoming().reservedQuantity == 0 &&
+        incoming().updatedAt == request.time && (
+          (
+            !('lastOrderId' in incoming()) &&
+            !('lastPoId' in incoming()) &&
+            incoming().ownerId == request.auth.uid &&
+            existsAfter(/databases/$(database)/documents/businesses/$(incoming().businessId)) &&
+            canCreateOwnInventory()
+          ) ||
+          (
+            incoming().businessType == 'retailer' &&
+            'lastOrderId' in incoming() &&
+            !('lastPoId' in incoming()) &&
+            isValidId(incoming().lastOrderId) &&
+            canCreateRetailerRestockInventory()
+          ) ||
+          (
+            incoming().businessType == 'wholesaler' &&
+            'lastPoId' in incoming() &&
+            !('lastOrderId' in incoming()) &&
+            isValidId(incoming().lastPoId) &&
+            canCreateWholesalerRestockFromPO()
+          )
+        );
+      allow update: if isSignedIn() && isValidId(inventoryId) &&
+        isValidInventory(incoming(), inventoryId) &&
+        (
+          incoming().reservedQuantity <= incoming().quantityOnHand ||
+          (
+            incoming().reservedQuantity < existing().reservedQuantity &&
+            (
+              incoming().quantityOnHand >= existing().quantityOnHand ||
+              (incoming().reservedQuantity - incoming().quantityOnHand) <= (existing().reservedQuantity - existing().quantityOnHand)
+            )
+          )
+        ) &&
+        incoming().inventoryId == existing().inventoryId &&
+        incoming().businessId == existing().businessId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().businessType == existing().businessType &&
+        incoming().productId == existing().productId &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Owner updates metadata or physical stock directly (cannot bypass reservation invariants)
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().reservedQuantity == existing().reservedQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'productName', 'brand', 'category', 'imageUrl', 'quantityOnHand',
+              'unit', 'minimumStock', 'purchasePrice', 'sellingPrice', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Wholesaler reserves/releases/dispatches warehouse stock in sync with an order
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().businessType == 'wholesaler' &&
+            'lastOrderId' in incoming() &&
+            isValidId(incoming().lastOrderId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'quantityOnHand', 'lastOrderId', 'updatedAt']) &&
+            canWholesalerSyncInventoryWithOrder()
+          ) ||
+          // Action 3: Retailer releases wholesaler warehouse reservation on Cancel or Expiry
+          (
+            existing().businessType == 'wholesaler' &&
+            'lastOrderId' in incoming() &&
+            isValidId(incoming().lastOrderId) &&
+            incoming().quantityOnHand == existing().quantityOnHand &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastOrderId', 'updatedAt']) &&
+            canRetailerReleaseWarehouseReservation(inventoryId)
+          ) ||
+          // Action 4: Wholesaler increments retailer inventory atomically during order collection
+          (
+            existing().businessType == 'retailer' &&
+            'lastOrderId' in incoming() &&
+            isValidId(incoming().lastOrderId) &&
+            incoming().reservedQuantity == existing().reservedQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantityOnHand', 'lastOrderId', 'updatedAt']) &&
+            canWholesalerIncrementRetailerStock()
+          ) ||
+          // Action 5: Distributor reserves/releases/dispatches their own stock in sync with a PO
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().businessType == 'distributor' &&
+            'lastPoId' in incoming() &&
+            isValidId(incoming().lastPoId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'quantityOnHand', 'lastPoId', 'updatedAt']) &&
+            canDistributorSyncInventoryWithPO()
+          ) ||
+          // Action 6: Wholesaler releases distributor reservation on Accepted PO cancellation
+          (
+            existing().businessType == 'distributor' &&
+            'lastPoId' in incoming() &&
+            isValidId(incoming().lastPoId) &&
+            incoming().quantityOnHand == existing().quantityOnHand &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'lastPoId', 'updatedAt']) &&
+            canWholesalerReleaseDistributorReservation(inventoryId)
+          ) ||
+          // Action 7: Wholesaler increments own warehouse inventory ONLY when PO transitions Dispatched -> Received
+          (
+            existing().ownerId == request.auth.uid &&
+            existing().businessType == 'wholesaler' &&
+            'lastPoId' in incoming() &&
+            isValidId(incoming().lastPoId) &&
+            incoming().reservedQuantity == existing().reservedQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['quantityOnHand', 'purchasePrice', 'lastPoId', 'updatedAt']) &&
+            canWholesalerReceivePOIntoInventory()
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(inventoryId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().reservedQuantity == 0;
+    }
+
+    // 5. wholesalerListings
+    match /wholesalerListings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) &&
+        (existing().isPublished == true || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (existing().isPublished == true || existing().ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(listingId) &&
+        isValidListing(incoming(), listingId) &&
+        incoming().reservedQuantity <= incoming().listingQuantityLimit &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().reservedQuantity == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/businesses/$(incoming().wholesalerId)) &&
+        existsAfter(/databases/$(database)/documents/inventory/$(incoming().warehouseInventoryId)) &&
+        canCreateOwnListing();
+      allow update: if isSignedIn() && isValidId(listingId) &&
+        isValidListing(incoming(), listingId) &&
+        (
+          incoming().reservedQuantity <= incoming().listingQuantityLimit ||
+          (incoming().reservedQuantity < existing().reservedQuantity && incoming().listingQuantityLimit == existing().listingQuantityLimit)
+        ) &&
+        incoming().listingId == existing().listingId &&
+        incoming().wholesalerId == existing().wholesalerId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().productId == existing().productId &&
+        incoming().warehouseInventoryId == existing().warehouseInventoryId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Wholesaler updates listing configuration or warehouse availability sync
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().reservedQuantity == existing().reservedQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'wholesalePrice', 'minimumOrderQuantity', 'listingQuantityLimit',
+              'warehouseAvailableQuantity', 'isPublished', 'productName', 'brand',
+              'category', 'imageUrl', 'unit', 'wholesalerName', 'wholesalerCity',
+              'wholesalerAddress', 'wholesalerPhone', 'updatedAt'
+            ])
+          ) ||
+          // Action 2: Order reservation/release/collection sync
+          (
+            'lastOrderId' in incoming() &&
+            isValidId(incoming().lastOrderId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'warehouseAvailableQuantity', 'lastOrderId', 'updatedAt']) &&
+            canSyncListingWithOrder(listingId)
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(listingId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().reservedQuantity == 0;
+    }
+
+    // 5b. distributorListings
+    match /distributorListings/{listingId} {
+      allow get: if isSignedIn() && isValidId(listingId) &&
+        (existing().isPublished == true || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (existing().isPublished == true || existing().ownerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(listingId) &&
+        isValidDistributorListing(incoming(), listingId) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().reservedQuantity == 0 &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/businesses/$(incoming().distributorId)) &&
+        existsAfter(/databases/$(database)/documents/inventory/$(incoming().distributorInventoryId)) &&
+        canCreateOwnDistributorListing();
+      allow update: if isSignedIn() && isValidId(listingId) &&
+        isValidDistributorListing(incoming(), listingId) &&
+        incoming().listingId == existing().listingId &&
+        incoming().distributorId == existing().distributorId &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().productId == existing().productId &&
+        incoming().distributorInventoryId == existing().distributorInventoryId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (
+            existing().ownerId == request.auth.uid &&
+            incoming().reservedQuantity == existing().reservedQuantity &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'distributorPrice', 'minimumOrderQuantity', 'availableQuantity',
+              'isPublished', 'productName', 'brand', 'category', 'imageUrl', 'unit',
+              'distributorName', 'distributorCity', 'distributorAddress', 'distributorPhone', 'updatedAt'
+            ])
+          ) ||
+          (
+            'lastPoId' in incoming() &&
+            isValidId(incoming().lastPoId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['reservedQuantity', 'availableQuantity', 'lastPoId', 'updatedAt']) &&
+            canSyncDistributorListingWithPO(listingId)
+          )
+        );
+      allow delete: if isSignedIn() && isValidId(listingId) &&
+        existing().ownerId == request.auth.uid &&
+        existing().reservedQuantity == 0;
+    }
+
+    // 6. orders (participant-only access + strict reservation state machine)
+    match /orders/{orderId} {
+      allow get: if isSignedIn() && isValidId(orderId) &&
+        (existing().retailerOwnerId == request.auth.uid || existing().wholesalerOwnerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (existing().retailerOwnerId == request.auth.uid || existing().wholesalerOwnerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(orderId) &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().retailerOwnerId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        'collectedAt' in incoming() &&
+        incoming().collectedAt == null &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAuthorizedOrderCreation();
+      allow update: if isSignedIn() && isValidId(orderId) &&
+        isValidOrder(incoming(), orderId) &&
+        incoming().orderId == existing().orderId &&
+        incoming().retailerId == existing().retailerId &&
+        incoming().retailerOwnerId == existing().retailerOwnerId &&
+        incoming().wholesalerId == existing().wholesalerId &&
+        incoming().wholesalerOwnerId == existing().wholesalerOwnerId &&
+        incoming().fulfillmentMethod == existing().fulfillmentMethod &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        // Terminal state lock
+        existing().status != 'Collected' &&
+        existing().status != 'Rejected' &&
+        existing().status != 'Cancelled' &&
+        existing().status != 'Expired' && (
+          // Action 1a: Wholesaler Accepts full quantity (Pending -> Accepted)
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Accepted' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'expiresAt', 'note', 'updatedAt']) &&
+            canAcceptOrderWithReservation(existing().items[0].quantity)
+          ) ||
+          // Action 1b: Wholesaler Partially Accepts (Pending -> Partially Accepted)
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Partially Accepted' &&
+            incoming().items[0].productId == existing().items[0].productId &&
+            incoming().items[0].listingId == existing().items[0].listingId &&
+            incoming().items[0].warehouseInventoryId == existing().items[0].warehouseInventoryId &&
+            incoming().items[0].unitPrice == existing().items[0].unitPrice &&
+            incoming().items[0].unit == existing().items[0].unit &&
+            incoming().items[0].quantity >= 1 &&
+            incoming().items[0].quantity < existing().items[0].quantity &&
+            incoming().items[0].requestedQuantity == existing().items[0].quantity &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['items', 'totalAmount', 'status', 'expiresAt', 'note', 'updatedAt']) &&
+            canAcceptOrderWithReservation(incoming().items[0].quantity)
+          ) ||
+          // Action 2: Wholesaler Rejects Pending order
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Rejected' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
+          ) ||
+          // Action 3: Retailer Cancels Pending order
+          (
+            existing().retailerOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Cancelled' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt'])
+          ) ||
+          // Action 4: Wholesaler marks Accepted or Partially Accepted -> Ready for Collection
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            (existing().status == 'Accepted' || existing().status == 'Partially Accepted') &&
+            incoming().status == 'Ready for Collection' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+          ) ||
+          // Action 5: Participant cancels Accepted/Partially Accepted reservation (releases stock)
+          (
+            (existing().wholesalerOwnerId == request.auth.uid || existing().retailerOwnerId == request.auth.uid) &&
+            (existing().status == 'Accepted' || existing().status == 'Partially Accepted') &&
+            incoming().status == 'Cancelled' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'note', 'updatedAt']) &&
+            canReleaseOrderReservation()
+          ) ||
+          // Action 6: Participant expires overdue Accepted/Partially Accepted reservation (releases stock)
+          (
+            (existing().wholesalerOwnerId == request.auth.uid || existing().retailerOwnerId == request.auth.uid) &&
+            (existing().status == 'Accepted' || existing().status == 'Partially Accepted') &&
+            'expiresAt' in existing() &&
+            existing().expiresAt is timestamp &&
+            request.time >= existing().expiresAt &&
+            incoming().status == 'Expired' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            (!('collectedAt' in incoming()) || incoming().collectedAt == null) &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            canReleaseOrderReservation()
+          ) ||
+          // Action 7: Wholesaler confirms Collection (Ready for Collection -> Collected)
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            existing().status == 'Ready for Collection' &&
+            incoming().status == 'Collected' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().collectedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'collectedAt', 'unitCostAtSale', 'costTotal', 'grossProfit', 'updatedAt'
+            ]) &&
+            canCollectOrderWithStockSync()
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 6b. purchaseOrders (Wholesaler <-> Distributor replenishment workflow)
+    match /purchaseOrders/{poId} {
+      allow get: if isSignedIn() && isValidId(poId) &&
+        (existing().wholesalerOwnerId == request.auth.uid || existing().distributorOwnerId == request.auth.uid);
+      allow list: if isSignedIn() &&
+        (existing().wholesalerOwnerId == request.auth.uid || existing().distributorOwnerId == request.auth.uid);
+      allow create: if isSignedIn() && isValidId(poId) &&
+        isValidPurchaseOrder(incoming(), poId) &&
+        incoming().wholesalerOwnerId == request.auth.uid &&
+        incoming().status == 'Pending' &&
+        incoming().items[0].receivedQuantity == 0 &&
+        incoming().receivedTotalAmount == 0 &&
+        incoming().dispatchedAt == null &&
+        incoming().receivedAt == null &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        isAuthorizedPOCreation();
+      allow update: if isSignedIn() && isValidId(poId) &&
+        isValidPurchaseOrder(incoming(), poId) &&
+        incoming().purchaseOrderId == existing().purchaseOrderId &&
+        incoming().wholesalerId == existing().wholesalerId &&
+        incoming().wholesalerOwnerId == existing().wholesalerOwnerId &&
+        incoming().distributorId == existing().distributorId &&
+        incoming().distributorOwnerId == existing().distributorOwnerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        existing().status != 'Received' &&
+        existing().status != 'Rejected' &&
+        existing().status != 'Cancelled' && (
+          // Action 1: Distributor Accepts Pending PO (reserves distributor stock)
+          (
+            existing().distributorOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Accepted' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().receivedTotalAmount == 0 &&
+            incoming().dispatchedAt == null &&
+            incoming().receivedAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+            canAcceptPOWithReservation()
+          ) ||
+          // Action 2: Distributor Rejects Pending PO
+          (
+            existing().distributorOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Rejected' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().dispatchedAt == null &&
+            incoming().receivedAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          ) ||
+          // Action 3: Wholesaler Cancels Pending PO
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            existing().status == 'Pending' &&
+            incoming().status == 'Cancelled' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().dispatchedAt == null &&
+            incoming().receivedAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt'])
+          ) ||
+          // Action 4: Participant Cancels Accepted PO (releases distributor reservation)
+          (
+            (existing().wholesalerOwnerId == request.auth.uid || existing().distributorOwnerId == request.auth.uid) &&
+            existing().status == 'Accepted' &&
+            incoming().status == 'Cancelled' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().dispatchedAt == null &&
+            incoming().receivedAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'notes', 'updatedAt']) &&
+            canCancelAcceptedPOWithRelease()
+          ) ||
+          // Action 5: Distributor Dispatches Accepted PO (deducts distributor stock; does NOT touch wholesaler stock)
+          (
+            existing().distributorOwnerId == request.auth.uid &&
+            existing().status == 'Accepted' &&
+            incoming().status == 'Dispatched' &&
+            incoming().items == existing().items &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().receivedTotalAmount == 0 &&
+            incoming().dispatchedAt == request.time &&
+            incoming().receivedAt == null &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'dispatchedAt', 'updatedAt']) &&
+            canDispatchPOWithDeduction()
+          ) ||
+          // Action 6: Wholesaler Confirms Goods Received (Dispatched -> Received; increases wholesaler inventory)
+          (
+            existing().wholesalerOwnerId == request.auth.uid &&
+            existing().status == 'Dispatched' &&
+            incoming().status == 'Received' &&
+            incoming().items[0].productId == existing().items[0].productId &&
+            incoming().items[0].listingId == existing().items[0].listingId &&
+            incoming().items[0].distributorInventoryId == existing().items[0].distributorInventoryId &&
+            incoming().items[0].quantity == existing().items[0].quantity &&
+            incoming().items[0].unitPrice == existing().items[0].unitPrice &&
+            incoming().items[0].lineTotal == existing().items[0].lineTotal &&
+            incoming().items[0].receivedQuantity > 0 &&
+            incoming().items[0].receivedQuantity <= existing().items[0].quantity &&
+            incoming().totalAmount == existing().totalAmount &&
+            incoming().receivedTotalAmount == incoming().items[0].receivedQuantity * existing().items[0].unitPrice &&
+            incoming().dispatchedAt == existing().dispatchedAt &&
+            incoming().receivedAt == request.time &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'items', 'receivedTotalAmount', 'status', 'notes', 'receivedAt', 'updatedAt'
+            ]) &&
+            existsAfter(/databases/$(database)/documents/inventory/$(existing().wholesalerId + '__' + existing().items[0].productId))
+          )
+        );
+      allow delete: if false;
+    }
+
+    // 7. stockMovements (append-only audit ledger)
+    match /stockMovements/{movementId} {
+      allow get: if isSignedIn() && isValidId(movementId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(movementId) &&
+        isValidStockMovement(incoming(), movementId) &&
+        incoming().createdAt == request.time && (
+          // Owner logs initial stock, manual adjustment, retail sale, wholesale dispatch, or distributor dispatch
+          (
+            incoming().ownerId == request.auth.uid &&
+            incoming().movementType != 'retail_restock' &&
+            incoming().movementType != 'wholesale_purchase' &&
+            get(/databases/$(database)/documents/businesses/$(incoming().businessId)).data.ownerId == request.auth.uid
+          ) ||
+          // Wholesaler logs retailer restock atomically during collection confirmation
+          (
+            incoming().movementType == 'retail_restock' &&
+            isValidId(incoming().referenceId) &&
+            canLogRetailRestockMovement()
+          ) ||
+          // Wholesaler logs warehouse replenishment atomically during PO goods receipt
+          (
+            incoming().movementType == 'wholesale_purchase' &&
+            incoming().ownerId == request.auth.uid &&
+            isValidId(incoming().referenceId) &&
+            canLogWholesalerPurchaseMovement()
+          )
+        );
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    // 8. notifications
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+      allow list: if isSignedIn() && existing().userId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(notificationId) &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().isRead == false &&
+        incoming().createdAt == request.time && (
+          (
+            incoming().type == 'low_stock' &&
+            incoming().userId == request.auth.uid
+          ) ||
+          (
+            (
+              incoming().type == 'order_placed' ||
+              incoming().type == 'order_accepted' ||
+              incoming().type == 'order_partial' ||
+              incoming().type == 'order_rejected' ||
+              incoming().type == 'order_ready' ||
+              incoming().type == 'order_collected' ||
+              incoming().type == 'order_cancelled' ||
+              incoming().type == 'order_expired'
+            ) &&
+            isValidId(incoming().referenceId) &&
+            existsAfter(/databases/$(database)/documents/orders/$(incoming().referenceId)) &&
+            canCreateOrderNotification()
+          ) ||
+          (
+            (
+              incoming().type == 'po_placed' ||
+              incoming().type == 'po_accepted' ||
+              incoming().type == 'po_rejected' ||
+              incoming().type == 'po_dispatched' ||
+              incoming().type == 'po_received'
+            ) &&
+            isValidId(incoming().referenceId) &&
+            existsAfter(/databases/$(database)/documents/purchaseOrders/$(incoming().referenceId)) &&
+            canCreatePONotification()
+          )
+        );
+      allow update: if isSignedIn() && isValidId(notificationId) &&
+        existing().userId == request.auth.uid &&
+        isValidNotification(incoming(), notificationId) &&
+        incoming().notificationId == existing().notificationId &&
+        incoming().userId == existing().userId &&
+        incoming().title == existing().title &&
+        incoming().message == existing().message &&
+        incoming().type == existing().type &&
+        incoming().referenceId == existing().referenceId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['isRead']);
+      allow delete: if isSignedIn() && isValidId(notificationId) && existing().userId == request.auth.uid;
+    }
+  }
+}

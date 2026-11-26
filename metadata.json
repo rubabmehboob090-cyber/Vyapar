@@ -1,0 +1,6 @@
+{
+  "name": "Vyapar",
+  "description": "Retailer-wholesaler inventory management, B2B marketplace, and self-pickup ordering platform with automatic stock synchronization.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

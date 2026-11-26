@@ -1,0 +1,1023 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Authenticated Vyapar user account linked to a single active business and role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "role": {
+          "type": "string",
+          "enum": ["retailer", "wholesaler", "distributor"]
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "fullName", "email", "phone", "role", "businessId", "isActive", "createdAt"]
+    },
+    "Business": {
+      "title": "Business",
+      "description": "Retailer shop, Wholesaler warehouse, or Distributor business profile.",
+      "type": "object",
+      "properties": {
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "businessType": {
+          "type": "string",
+          "enum": ["retailer", "wholesaler", "distributor"]
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "address": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "phone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "isVerified": {
+          "type": "boolean"
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "businessId",
+        "ownerId",
+        "businessName",
+        "businessType",
+        "city",
+        "address",
+        "phone",
+        "isVerified",
+        "isActive",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Shared product catalogue item referenced across inventories and marketplace listings.",
+      "type": "object",
+      "properties": {
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "nameLower": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "brandLower": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "unitLower": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "isActive": {
+          "type": "boolean"
+        },
+        "createdBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "productId",
+        "name",
+        "nameLower",
+        "brand",
+        "brandLower",
+        "category",
+        "unit",
+        "unitLower",
+        "imageUrl",
+        "isActive",
+        "createdBy",
+        "createdAt"
+      ]
+    },
+    "InventoryRecord": {
+      "title": "InventoryRecord",
+      "description": "Private shop, warehouse, or distributor inventory record owned by a single business.",
+      "type": "object",
+      "properties": {
+        "inventoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessType": {
+          "type": "string",
+          "enum": ["retailer", "wholesaler", "distributor"]
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "quantityOnHand": {
+          "type": "number"
+        },
+        "reservedQuantity": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "minimumStock": {
+          "type": "number"
+        },
+        "purchasePrice": {
+          "type": "number"
+        },
+        "sellingPrice": {
+          "type": "number"
+        },
+        "lastOrderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "lastPoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "inventoryId",
+        "businessId",
+        "ownerId",
+        "businessType",
+        "productId",
+        "productName",
+        "brand",
+        "category",
+        "imageUrl",
+        "quantityOnHand",
+        "reservedQuantity",
+        "unit",
+        "minimumStock",
+        "purchasePrice",
+        "sellingPrice",
+        "updatedAt"
+      ]
+    },
+    "WholesalerListing": {
+      "title": "WholesalerListing",
+      "description": "Wholesaler marketplace listing linked to a private warehouse inventory record.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "wholesalerCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "wholesalerAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "wholesalerPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "warehouseInventoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalePrice": {
+          "type": "number"
+        },
+        "minimumOrderQuantity": {
+          "type": "number"
+        },
+        "listingQuantityLimit": {
+          "type": "number"
+        },
+        "reservedQuantity": {
+          "type": "number"
+        },
+        "warehouseAvailableQuantity": {
+          "type": "number"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "lastOrderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listingId",
+        "wholesalerId",
+        "ownerId",
+        "wholesalerName",
+        "wholesalerCity",
+        "wholesalerAddress",
+        "wholesalerPhone",
+        "productId",
+        "productName",
+        "brand",
+        "category",
+        "imageUrl",
+        "unit",
+        "warehouseInventoryId",
+        "wholesalePrice",
+        "minimumOrderQuantity",
+        "listingQuantityLimit",
+        "reservedQuantity",
+        "warehouseAvailableQuantity",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DistributorListing": {
+      "title": "DistributorListing",
+      "description": "Distributor catalogue offer visible to wholesalers for purchase order creation.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "distributorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "distributorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "distributorCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "distributorAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "distributorPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "brand": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "imageUrl": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "distributorInventoryId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "distributorPrice": {
+          "type": "number"
+        },
+        "minimumOrderQuantity": {
+          "type": "number"
+        },
+        "availableQuantity": {
+          "type": "number"
+        },
+        "reservedQuantity": {
+          "type": "number"
+        },
+        "isPublished": {
+          "type": "boolean"
+        },
+        "lastPoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listingId",
+        "distributorId",
+        "ownerId",
+        "distributorName",
+        "distributorCity",
+        "distributorAddress",
+        "distributorPhone",
+        "productId",
+        "productName",
+        "brand",
+        "category",
+        "imageUrl",
+        "unit",
+        "distributorInventoryId",
+        "distributorPrice",
+        "minimumOrderQuantity",
+        "availableQuantity",
+        "reservedQuantity",
+        "isPublished",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Self-pickup B2B reservation and order between a retailer and a wholesaler.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "retailerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "retailerOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "retailerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "retailerCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "retailerPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "wholesalerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "wholesalerCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "wholesalerAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "wholesalerPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "items": {
+          "type": "array"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "fulfillmentMethod": {
+          "type": "string",
+          "enum": ["self_pickup"]
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "Pending",
+            "Accepted",
+            "Partially Accepted",
+            "Rejected",
+            "Ready for Collection",
+            "Collected",
+            "Cancelled",
+            "Expired"
+          ]
+        },
+        "expiresAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "unitCostAtSale": {
+          "type": "number"
+        },
+        "costTotal": {
+          "type": "number"
+        },
+        "grossProfit": {
+          "type": "number"
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "collectedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "orderId",
+        "retailerId",
+        "retailerOwnerId",
+        "retailerName",
+        "retailerCity",
+        "retailerPhone",
+        "wholesalerId",
+        "wholesalerOwnerId",
+        "wholesalerName",
+        "wholesalerCity",
+        "wholesalerAddress",
+        "wholesalerPhone",
+        "items",
+        "totalAmount",
+        "fulfillmentMethod",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PurchaseOrder": {
+      "title": "PurchaseOrder",
+      "description": "B2B replenishment purchase order from a wholesaler to a distributor.",
+      "type": "object",
+      "properties": {
+        "purchaseOrderId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "wholesalerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "wholesalerCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "wholesalerPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "distributorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "distributorOwnerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "distributorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "distributorCity": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "distributorAddress": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 250
+        },
+        "distributorPhone": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 30
+        },
+        "items": {
+          "type": "array"
+        },
+        "totalAmount": {
+          "type": "number"
+        },
+        "receivedTotalAmount": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Accepted", "Rejected", "Dispatched", "Received", "Cancelled"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "dispatchedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "receivedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "purchaseOrderId",
+        "wholesalerId",
+        "wholesalerOwnerId",
+        "wholesalerName",
+        "wholesalerCity",
+        "wholesalerPhone",
+        "distributorId",
+        "distributorOwnerId",
+        "distributorName",
+        "distributorCity",
+        "distributorAddress",
+        "distributorPhone",
+        "items",
+        "totalAmount",
+        "receivedTotalAmount",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockMovement": {
+      "title": "StockMovement",
+      "description": "Immutable stock movement audit entry for a business inventory change.",
+      "type": "object",
+      "properties": {
+        "movementId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "businessId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "movementType": {
+          "type": "string",
+          "enum": [
+            "initial_stock",
+            "manual_adjustment",
+            "retail_sale",
+            "wholesale_dispatch",
+            "retail_restock",
+            "wholesale_purchase",
+            "distributor_dispatch"
+          ]
+        },
+        "quantityChange": {
+          "type": "number"
+        },
+        "referenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "movementId",
+        "businessId",
+        "ownerId",
+        "productId",
+        "productName",
+        "unit",
+        "movementType",
+        "quantityChange",
+        "referenceId",
+        "createdAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification for order transitions, PO lifecycle, and low-stock alerts.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "order_placed",
+            "order_accepted",
+            "order_partial",
+            "order_rejected",
+            "order_ready",
+            "order_collected",
+            "order_cancelled",
+            "order_expired",
+            "po_placed",
+            "po_accepted",
+            "po_rejected",
+            "po_dispatched",
+            "po_received",
+            "low_stock"
+          ]
+        },
+        "referenceId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "notificationId",
+        "userId",
+        "title",
+        "message",
+        "type",
+        "referenceId",
+        "isRead",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/User" },
+      "description": "Private user account profiles indexed by Firebase Auth UID."
+    },
+    "/businesses/{businessId}": {
+      "schema": { "$ref": "#/entities/Business" },
+      "description": "Retailer shop, wholesaler warehouse, and distributor business profiles."
+    },
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Shared product catalogue across Vyapar."
+    },
+    "/inventory/{inventoryId}": {
+      "schema": { "$ref": "#/entities/InventoryRecord" },
+      "description": "Private inventory records keyed by {businessId}__{productId}."
+    },
+    "/wholesalerListings/{listingId}": {
+      "schema": { "$ref": "#/entities/WholesalerListing" },
+      "description": "Marketplace listings published by wholesalers keyed by {wholesalerId}__{productId}."
+    },
+    "/distributorListings/{listingId}": {
+      "schema": { "$ref": "#/entities/DistributorListing" },
+      "description": "Catalogue listings published by distributors keyed by {distributorId}__{productId}."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Self-pickup B2B reservations and orders between retailers and wholesalers."
+    },
+    "/purchaseOrders/{purchaseOrderId}": {
+      "schema": { "$ref": "#/entities/PurchaseOrder" },
+      "description": "Replenishment purchase orders between wholesalers and distributors."
+    },
+    "/stockMovements/{movementId}": {
+      "schema": { "$ref": "#/entities/StockMovement" },
+      "description": "Immutable inventory ledger records per business."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "User-scoped notifications for orders, purchase orders, and low-stock alerts."
+    }
+  }
+}
